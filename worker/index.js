@@ -73,9 +73,9 @@ export default {
       relative = "assets/apple-touch-icon.png";
       cacheTtl = 604800;
     } else if (path.startsWith("/assets/")) {
-      // 防止路径遍历
+      // 防止路径遍历（拒绝编码穿越与非法字符）
       const safe = path.slice(1).replace(/\\/g, "/");
-      if (safe.includes("..") || safe.includes("//")) {
+      if (safe.includes("..") || safe.includes("//") || !/^assets\/[a-zA-Z0-9._/-]+$/.test(safe)) {
         return new Response("forbidden", { status: 403 });
       }
       relative = safe;
@@ -101,14 +101,22 @@ export default {
 
     const ext = getExt(relative);
     const contentType = CONTENT_TYPES[ext] || "application/octet-stream";
+    const headers = {
+      "content-type": contentType,
+      "cache-control": `public, max-age=${cacheTtl}`,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    };
+
+    if (ext === ".html") {
+      headers["x-frame-options"] = "DENY";
+      headers["content-security-policy"] =
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    }
 
     return new Response(upstream.body, {
       status: 200,
-      headers: {
-        "content-type": contentType,
-        "cache-control": `public, max-age=${cacheTtl}`,
-        "x-content-type-options": "nosniff",
-      },
+      headers,
     });
   },
 };
